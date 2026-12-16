@@ -1,0 +1,81 @@
+{
+  "info": {
+    "name": "gRPC Todo - HTTP gateway (NOT real gRPC)",
+    "description": "Plain HTTP requests to the gateway on :3000, which forwards each call to the gRPC server. For REAL gRPC in Postman see postman/GRPC-requests.md. Set the todoId collection variable to a todo you created yourself before using Get/Update/Toggle/Delete.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://localhost:3000"
+    },
+    {
+      "key": "todoId",
+      "value": "0"
+    }
+  ],
+  "item": [
+    {
+      "name": "ListTodos",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/api/todos"
+      }
+    },
+    {
+      "name": "CreateTodo",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"title\": \"Learn gRPC\",\n  \"description\": \"Read the proto file\"\n}"
+        },
+        "url": "{{baseUrl}}/api/todos"
+      }
+    },
+    {
+      "name": "GetTodo",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/api/todos/{{todoId}}"
+      }
+    },
+    {
+      "name": "UpdateTodo",
+      "request": {
+        "method": "PUT",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"title\": \"Learn gRPC deeply\",\n  \"description\": \"Updated\",\n  \"done\": false\n}"
+        },
+        "url": "{{baseUrl}}/api/todos/{{todoId}}"
+      }
+    },
+    {
+      "name": "ToggleTodo",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/api/todos/{{todoId}}/toggle"
+      }
+    },
+    {
+      "name": "DeleteTodo",
+      "request": {
+        "method": "DELETE",
+        "url": "{{baseUrl}}/api/todos/{{todoId}}"
+      }
+    }
+  ]
+}

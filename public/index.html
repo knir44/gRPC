@@ -1,0 +1,176 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>gRPC Todo</title>
+  <style>
+    :root { --bg:#f3f4f8; --card:#fff; --ink:#1f2430; --muted:#7a8194; --brand:#4f46e5; --danger:#dc2626; --ok:#16a34a; --line:#e5e7ef; }
+    * { box-sizing: border-box; }
+    body { margin:0; background:var(--bg); color:var(--ink); font:15px/1.4 system-ui, sans-serif; }
+    .wrap { max-width:680px; margin:40px auto; padding:0 16px; }
+    header { display:flex; align-items:center; justify-content:space-between; margin-bottom:16px; }
+    h1 { margin:0; font-size:26px; }
+    h1 small { font-size:13px; color:var(--muted); font-weight:400; margin-left:6px; }
+    .card { background:var(--card); border-radius:12px; padding:16px; box-shadow:0 1px 3px rgba(0,0,0,.08); margin-bottom:16px; }
+    input, textarea { width:100%; padding:9px 11px; border:1px solid var(--line); border-radius:8px; font:inherit; }
+    input:focus, textarea:focus { outline:2px solid var(--brand); border-color:transparent; }
+    textarea { resize:vertical; min-height:56px; }
+    .row { display:flex; gap:8px; margin-top:8px; }
+    button { padding:8px 14px; border:0; border-radius:8px; font:inherit; cursor:pointer; background:#e8eaf3; color:var(--ink); }
+    button:hover { filter:brightness(.95); }
+    button.primary { background:var(--brand); color:#fff; }
+    button.danger { background:#fde8e8; color:var(--danger); }
+    button.small { padding:5px 10px; font-size:13px; }
+    .toolbar { display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin-bottom:12px; }
+    .toolbar input { flex:1; min-width:140px; }
+    .tabs button.active { background:var(--brand); color:#fff; }
+    .item { display:flex; gap:12px; align-items:flex-start; padding:12px 0; border-top:1px solid var(--line); }
+    .item:first-child { border-top:0; }
+    .item input[type=checkbox] { width:auto; margin-top:4px; transform:scale(1.2); }
+    .body { flex:1; min-width:0; }
+    .title { font-weight:600; word-break:break-word; }
+    .desc { color:var(--muted); font-size:14px; margin-top:2px; white-space:pre-wrap; word-break:break-word; }
+    .done .title { text-decoration:line-through; color:var(--muted); }
+    .actions { display:flex; gap:6px; }
+    .empty { text-align:center; color:var(--muted); padding:20px; }
+    #msg { min-height:20px; font-size:14px; margin-bottom:8px; }
+    #msg.err { color:var(--danger); } #msg.ok { color:var(--ok); }
+    .stats { color:var(--muted); font-size:13px; margin-top:8px; }
+  </style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>gRPC Todo <small>Postgres · Node</small></h1>
+    <button id="refresh">↻ Refresh</button>
+  </header>
+
+  <div id="msg"></div>
+
+  <!-- CREATE / UPDATE form (same form, two modes) -->
+  <form id="form" class="card">
+    <strong id="formTitle">New todo</strong>
+    <div class="row"><input id="title" placeholder="Title" required></div>
+    <div class="row"><textarea id="desc" placeholder="Description (optional)"></textarea></div>
+    <div class="row">
+      <button class="primary" id="save">Add</button>
+      <button type="button" id="cancel" hidden>Cancel edit</button>
+    </div>
+  </form>
+
+  <!-- READ: list + search + filter -->
+  <div class="card">
+    <div class="toolbar">
+      <input id="search" placeholder="Search…">
+      <span class="tabs">
+        <button data-f="all" class="small active">All</button>
+        <button data-f="open" class="small">Open</button>
+        <button data-f="done" class="small">Done</button>
+      </span>
+    </div>
+    <div id="list"></div>
+    <div class="stats" id="stats"></div>
+  </div>
+</div>
+
+<script>
+const $ = (id) => document.getElementById(id);
+let todos = [], filter = 'all', editingId = null;
+
+function show(text, type) {
+  const m = $('msg'); m.textContent = text; m.className = type || '';
+  if (type === 'ok') setTimeout(() => { if (m.textContent === text) m.textContent = ''; }, 2500);
+}
+
+async function api(url, method = 'GET', body) {
+  const r = await fetch(url, {
+    method, headers: { 'Content-Type': 'application/json' },
+    body: body && JSON.stringify(body),
+  });
+  const data = await r.json();
+  if (!r.ok) throw new Error(data.error);
+  return data;
+}
+
+async function run(fn, okText) {
+  try { await fn(); if (okText) show(okText, 'ok'); await load(true); }
+  catch (e) { show(e.message, 'err'); }
+}
+
+async function load(silent) {
+  try {
+    todos = (await api('/api/todos')).todos;
+    render();
+    if (!silent) show('Refreshed', 'ok');
+  } catch (e) { show(e.message, 'err'); }
+}
+
+function render() {
+  const q = $('search').value.toLowerCase();
+  const rows = todos.filter((t) =>
+    (filter === 'all' || (filter === 'done') === t.done) &&
+    (t.title + ' ' + t.description).toLowerCase().includes(q));
+  const list = $('list'); list.innerHTML = '';
+  if (!rows.length) list.innerHTML = '<div class="empty">Nothing here</div>';
+  rows.forEach((t) => {
+    const el = document.createElement('div');
+    el.className = 'item' + (t.done ? ' done' : '');
+    el.innerHTML = `<input type="checkbox" ${t.done ? 'checked' : ''}>
+      <div class="body"><div class="title"></div><div class="desc"></div></div>
+      <div class="actions"><button class="small">Edit</button><button class="small danger">Delete</button></div>`;
+    el.querySelector('.title').textContent = t.title;
+    el.querySelector('.desc').textContent = t.description;
+    el.querySelector('input').onchange = () => run(() => api(`/api/todos/${t.id}/toggle`, 'POST'));
+    const [edit, del] = el.querySelectorAll('button');
+    edit.onclick = () => startEdit(t.id);
+    del.onclick = () => confirm(`Delete "${t.title}"?`) &&
+      run(() => api(`/api/todos/${t.id}`, 'DELETE'), 'Deleted');
+    list.appendChild(el);
+  });
+  const done = todos.filter((t) => t.done).length;
+  $('stats').textContent = `${todos.length} total · ${done} done · ${todos.length - done} open`;
+}
+
+// UPDATE flow: fetch the single todo via GetTodo, fill the form
+async function startEdit(id) {
+  try {
+    const t = await api(`/api/todos/${id}`);
+    editingId = t.id;
+    $('title').value = t.title; $('desc').value = t.description;
+    $('formTitle').textContent = `Edit todo #${t.id}`;
+    $('save').textContent = 'Save changes'; $('cancel').hidden = false;
+    $('title').focus(); window.scrollTo({ top: 0, behavior: 'smooth' });
+  } catch (e) { show(e.message, 'err'); }
+}
+
+function resetForm() {
+  editingId = null; $('form').reset();
+  $('formTitle').textContent = 'New todo';
+  $('save').textContent = 'Add'; $('cancel').hidden = true;
+}
+
+$('form').onsubmit = (e) => {
+  e.preventDefault();
+  const body = { title: $('title').value, description: $('desc').value };
+  if (editingId) {
+    const cur = todos.find((t) => t.id === editingId);
+    run(() => api(`/api/todos/${editingId}`, 'PUT', { ...body, done: cur ? cur.done : false }), 'Updated');
+  } else {
+    run(() => api('/api/todos', 'POST', body), 'Added');
+  }
+  resetForm();
+};
+$('cancel').onclick = resetForm;
+$('refresh').onclick = () => load();
+$('search').oninput = render;
+document.querySelectorAll('.tabs button').forEach((b) => b.onclick = () => {
+  filter = b.dataset.f;
+  document.querySelectorAll('.tabs button').forEach((x) => x.classList.toggle('active', x === b));
+  render();
+});
+
+load(true);
+</script>
+</body>
+</html>

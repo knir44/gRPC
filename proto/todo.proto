@@ -1,0 +1,37 @@
+syntax = "proto3";
+
+package todo;
+
+// The service = the "menu" of remote functions a client can call.
+service TodoService {
+  rpc CreateTodo (CreateTodoRequest) returns (Todo);      // C - create
+  rpc ListTodos  (Empty)             returns (TodoList);  // R - read all
+  rpc GetTodo    (TodoId)            returns (Todo);      // R - read one
+  rpc UpdateTodo (UpdateTodoRequest) returns (Todo);      // U - update
+  rpc ToggleTodo (TodoId)            returns (Todo);      // U - flip done
+  rpc DeleteTodo (TodoId)            returns (Empty);     // D - delete
+}
+
+// Messages = the typed data shapes. Numbers (1, 2, 3...) are field IDs on the wire.
+message Todo {
+  int32  id    = 1;
+  string title = 2;
+  bool   done  = 3;
+  string description = 4;
+}
+
+message CreateTodoRequest {
+  string title       = 1;
+  string description = 2;
+}
+
+message UpdateTodoRequest {
+  int32  id          = 1;
+  string title       = 2;
+  string description = 3;
+  bool   done        = 4;
+}
+
+message TodoId            { int32 id = 1; }
+message TodoList          { repeated Todo todos = 1; }
+message Empty             {}
